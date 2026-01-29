@@ -5,7 +5,7 @@
 	<name>File Templates</name>
 	<summary>模板</summary>
 	<description>改项目用于构建文件模板</description>
-	<version>1.0.1</version>
+	<version>1.0.2</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="1870598302@qq.com" homepage="">xiaoxiong</author>
 	<namespace>FileTemplates</namespace>

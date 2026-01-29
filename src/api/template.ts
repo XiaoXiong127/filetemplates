@@ -18,3 +18,19 @@ export function createFromTemplate(id: number, payload: { targetDir: string, fil
         payload
     )
 }
+
+export function uploadTemplate(file: File, name: string) {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('name', name)
+    
+    return axios.post(
+        generateUrl('/apps/filetemplates/api/templates/upload'),
+        formData,
+        {
+            headers: {
+                'Content-Type': 'multipart/form-data'
+            }
+        }
+    )
+}

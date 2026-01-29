@@ -31,6 +31,25 @@ class TemplateController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	public function upload(): DataResponse {
+		$file = $this->request->getUploadedFile('file');
+		$name = $this->request->getParam('name');
+
+		if (!$file || empty($name)) {
+			return new DataResponse(['error' => 'File and name are required'], 400);
+		}
+
+		try {
+			return new DataResponse(
+				$this->templateService->uploadTemplate($file, $name)
+			);
+		} catch (\Exception $e) {
+			$this->logger->error('Failed to upload template: ' . $e->getMessage(), ['exception' => $e]);
+			return new DataResponse(['error' => $e->getMessage()], 500);
+		}
+	}
+
+	#[NoAdminRequired]
 	public function create(int $id): DataResponse {
 		$params = $this->request->getParams();
 		
