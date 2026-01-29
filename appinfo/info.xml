@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>filetemplates</id>
+	<name>File Templates</name>
+	<summary>模板</summary>
+	<description>改项目用于构建文件模板</description>
+	<version>1.0.1</version>
+	<licence>AGPL-3.0-or-later</licence>
+	<author mail="1870598302@qq.com" homepage="">xiaoxiong</author>
+	<namespace>FileTemplates</namespace>
+	<category>files</category>
+	<category>office</category>
+	<bugs>https://github.com/XiaoXiong127/nextcloud-file-templates/issues</bugs>
+	<dependencies>
+		<nextcloud min-version="28" max-version="33"/>
+	</dependencies>
+	<navigations>
+		<navigation>
+			<id>filetemplates</id>
+			<name>File Templates</name>
+			<route>filetemplates.page.index</route>
+			<icon>app.svg</icon>
+			<type>link</type>
+		</navigation>
+	</navigations>
+</info>
