@@ -15,10 +15,10 @@ class TemplateMapper extends QBMapper {
 	public function findAllEnabled(): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
-		   ->from($this->tableName)
-		   ->where(
-			   $qb->expr()->eq('status', $qb->createNamedParameter(1))
-		   );
+			->from($this->tableName)
+			->where(
+				$qb->expr()->eq('status', $qb->createNamedParameter(1))
+			);
 		return $this->findEntities($qb);
 	}
 }

@@ -3,10 +3,14 @@ import TemplateCenter from './views/TemplateCenter.vue'
 </script>
 
 <template>
-  <main>
-    <TemplateCenter />
-  </main>
+  <TemplateCenter />
 </template>
 
-<style scoped>
+<style>
+/* Global styles for the app container */
+#filetemplates {
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+}
 </style>

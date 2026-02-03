@@ -4,12 +4,60 @@ import axios from '@nextcloud/axios'
 export interface Template {
     id: number
     name: string
+    fileId: number
     fileExt: string
     versionCode: string
+    size: number
+    updatedAt: string
+    user: string
+    parentId?: number // Added for folder structure mapping
+}
+
+export function renameTemplate(id: number, name: string) {
+    return axios.put(
+        generateUrl(`/apps/filetemplates/api/templates/${id}`),
+        { name }
+    )
+}
+
+export function deleteTemplate(id: number) {
+    return axios.delete(
+        generateUrl(`/apps/filetemplates/api/templates/${id}`)
+    )
+}
+
+export function renameFolder(id: number, name: string) {
+    return axios.put(
+        generateUrl(`/apps/filetemplates/api/folders/${id}`),
+        { name }
+    )
+}
+
+export function deleteFolder(id: number) {
+    return axios.delete(
+        generateUrl(`/apps/filetemplates/api/folders/${id}`)
+    )
+}
+
+export interface Folder {
+    id: number
+    label: string
+    children: Folder[]
 }
 
 export function fetchTemplates() {
     return axios.get<Template[]>(generateUrl('/apps/filetemplates/api/templates'))
+}
+
+export function fetchFolders() {
+    return axios.get<Folder[]>(generateUrl('/apps/filetemplates/api/folders'))
+}
+
+export function createFolder(parentId: number, name: string) {
+    return axios.post(
+        generateUrl('/apps/filetemplates/api/folders'),
+        { parentId, name }
+    )
 }
 
 export function createFromTemplate(id: number, payload: { targetDir: string, filename: string }) {
@@ -19,10 +67,11 @@ export function createFromTemplate(id: number, payload: { targetDir: string, fil
     )
 }
 
-export function uploadTemplate(file: File, name: string) {
+export function uploadTemplate(file: File, name: string, parentId: number = 0) {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('name', name)
+    formData.append('parentId', parentId.toString())
     
     return axios.post(
         generateUrl('/apps/filetemplates/api/templates/upload'),
@@ -30,7 +79,8 @@ export function uploadTemplate(file: File, name: string) {
         {
             headers: {
                 'Content-Type': 'multipart/form-data'
-            }
+            },
+            timeout: 120000,
         }
     )
 }

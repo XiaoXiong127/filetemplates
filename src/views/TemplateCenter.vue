@@ -1,61 +1,672 @@
 <template>
-	<div class="template-center">
-		<h2>File Template Center</h2>
-		
-		<div class="actions">
-			<button @click="showUpload = !showUpload">{{ showUpload ? 'Cancel' : 'Upload New Template' }}</button>
-		</div>
+	<NcContent app-name="filetemplates">
+		<NcAppNavigation>
+			<template #list>
+				<NcAppNavigationItem
+					name="模板库 (根目录)"
+					:icon="selectedFolderId === 0 ? 'icon-folder' : 'icon-folder-sidebar'"
+					:active="selectedFolderId === 0"
+					@click="selectFolder(0)"
+				>
+					<template #actions>
+						<NcActionButton icon="icon-add" @click.stop="initCreateFolder" title="新建文件夹" />
+					</template>
+				</NcAppNavigationItem>
+				
+				<div class="folder-tree-container">
+					<FolderTreeItem 
+						v-for="folder in folderTree" 
+						:key="folder.id" 
+						:folder="folder" 
+						:selected-id="selectedFolderId" 
+						@select="selectFolder"
+						@rename="handleRenameFolder"
+						@delete="handleDeleteFolder"
+					/>
+				</div>
+			</template>
+		</NcAppNavigation>
 
-		<div v-if="showUpload" class="upload-form">
-			<h3>Upload Template</h3>
-			<div class="form-group">
-				<label>Name: </label>
-				<input v-model="uploadName" type="text" placeholder="Template Name" />
-			</div>
-			<div class="form-group">
-				<label>File: </label>
-				<input type="file" @change="handleFileChange" />
-			</div>
-			<button @click="handleUpload" :disabled="!uploadFile || !uploadName">Upload</button>
-		</div>
+		<NcAppContent>
+			<div class="main-layout">
+				<div class="header-bar">
+					<NcBreadcrumbs>
+						<NcBreadcrumb :to="{}" @click="selectFolder(0)">
+							<template #icon>
+								<span class="icon-home"></span>
+							</template>
+							模板库
+						</NcBreadcrumb>
+						<NcBreadcrumb v-if="currentFolderName" :to="{}">
+							{{ currentFolderName }}
+						</NcBreadcrumb>
+					</NcBreadcrumbs>
+					
+					<div class="header-actions">
+						<NcButton type="primary" @click="showUpload = !showUpload" :disabled="selectedFolderId === null">
+							<template #icon>
+								<span class="icon-add-white"></span>
+							</template>
+							{{ showUpload ? '取消' : '模板上传' }}
+						</NcButton>
+					</div>
+				</div>
 
-		<ul v-if="templates.length">
-			<li v-for="t in templates" :key="t.id" class="template-item">
-				<span>{{ t.name }} ({{ t.fileExt }} / {{ t.versionCode }})</span>
-				<button @click="handleUse(t)">Use Template</button>
-			</li>
-		</ul>
-		<div v-else>
-			No templates found.
+				<div class="scroll-content">
+					<!-- Upload Form -->
+					<div v-if="showUpload" class="upload-section">
+						<h3>上传模板</h3>
+						<div class="form-row">
+							<input v-model="uploadName" type="text" placeholder="模板名称" class="input-name" />
+							<input type="file" @change="handleFileChange" class="input-file" />
+							<NcButton type="primary" @click="handleUpload" :disabled="!uploadFile || !uploadName">上传</NcButton>
+						</div>
+					</div>
+
+					<!-- Message -->
+					<div v-if="message" class="message-banner" :class="message.type">
+						{{ message.text }}
+					</div>
+
+					<!-- File List Table -->
+					<table class="list-table">
+						<thead>
+							<tr>
+								<th class="col-icon"></th>
+								<th class="col-name" @click="sortBy('name')">名称</th>
+								<th class="col-size" @click="sortBy('size')">大小</th>
+								<th class="col-date" @click="sortBy('updatedAt')">修改日期</th>
+								<th class="col-user" @click="sortBy('user')">用户</th>
+								<th class="col-action">操作</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr v-if="loading">
+								<td colspan="6" class="loading-state"><span class="icon-loading-small spin"></span> Loading...</td>
+							</tr>
+							<tr v-else-if="filteredTemplates.length === 0">
+								<td colspan="6" class="empty-state">暂无模板</td>
+							</tr>
+							<tr v-else v-for="t in filteredTemplates" :key="t.id" class="list-row" @click="handlePreview(t)">
+								<td class="col-icon">
+									<img :src="getIcon(t.fileExt)" alt="" class="file-icon">
+								</td>
+								<td class="col-name">
+									<span class="filename">{{ t.name }}.{{ t.fileExt.toLowerCase() }}</span>
+								</td>
+								<td class="col-size">{{ formatSize(t.size) }}</td>
+								<td class="col-date">{{ formatTime(t.updatedAt) }}</td>
+								<td class="col-user">
+									{{ t.user }}
+								</td>
+								<td class="col-action" @click.stop>
+									<NcActions>
+										<NcActionText @click="handleUse(t)">使用模板</NcActionText>
+										<NcActionText @click="handleRenameTemplate(t)">重命名</NcActionText>
+										<NcActionText @click="handleDeleteTemplate(t)">删除</NcActionText>
+									</NcActions>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</NcAppContent>
+	</NcContent>
+
+	<CreateFolderDialog
+		v-model:open="isCreatingFolder"
+		:loading="createLoading"
+		:error="createError"
+		:existing-names="existingFolderNames"
+		@submit="onConfirmCreateFolder"
+	/>
+	
+	<!-- Rename Dialog -->
+	<RenameDialog
+		v-model:open="isRenaming"
+		:loading="renameLoading"
+		:initial-name="renameName"
+		:error="renameError"
+		@submit="confirmRename"
+	/>
+
+	<!-- Delete Confirm Dialog -->
+	<NcModal v-if="isDeleting" title="确认删除" @close="cancelDelete" size="small">
+		<div class="modal-content" style="padding: 10px 5px;">
+			<p>确定要删除 "{{ deleteItemName }}" 吗？此操作无法撤销。</p>
 		</div>
-		
-		<div v-if="message" class="message">
-			{{ message }}
+		<div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+			<NcButton @click="cancelDelete" :disabled="deleteLoading" type="tertiary">取消</NcButton>
+			<NcButton type="error" @click="confirmDelete" :disabled="deleteLoading">
+				{{ deleteLoading ? '删除中...' : '删除' }}
+			</NcButton>
 		</div>
-	</div>
+	</NcModal>
 </template>
 
+
+<style scoped>
+.main-layout {
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.header-bar {
+	padding: 10px 20px;
+	border-bottom: 1px solid var(--color-border);
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	background-color: var(--color-main-background);
+}
+
+.header-actions {
+	display: flex;
+	gap: 10px;
+}
+
+.upload-section {
+	padding: 20px;
+	background-color: var(--color-main-background);
+	border-bottom: 1px solid var(--color-border);
+}
+
+.list-table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+
+.list-table thead {
+	position: sticky;
+	top: 0;
+	background-color: var(--color-main-background);
+	z-index: 10;
+	box-shadow: 0 1px 0 var(--color-border);
+}
+
+.list-table th {
+	text-align: left;
+	padding: 10px;
+	font-weight: normal;
+	color: var(--color-text-maxcontrast);
+	border-bottom: 1px solid var(--color-border);
+	cursor: pointer;
+}
+
+.list-table th:hover {
+	background-color: var(--color-background-hover);
+}
+
+.list-table td {
+	padding: 10px;
+	border-bottom: 1px solid var(--color-border);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.list-row:hover {
+	background-color: var(--color-background-hover);
+}
+
+.list-row {
+	cursor: pointer;
+}
+
+.col-icon { width: 48px; text-align: center; }
+.col-name { width: auto; }
+.col-size { width: 100px; }
+.col-date { width: 150px; }
+.col-user { width: 120px; }
+.col-action { width: 120px; text-align: right; }
+
+.file-icon {
+	width: 32px;
+	height: 32px;
+	vertical-align: middle;
+}
+
+.filename {
+	font-weight: bold;
+}
+
+.message-banner {
+	padding: 10px 20px;
+	background-color: var(--color-success);
+	color: var(--color-main-text);
+}
+
+.message-banner.error {
+	background-color: var(--color-error);
+	color: var(--color-text-light);
+}
+
+.empty-state, .loading-state {
+	text-align: center;
+	padding: 50px;
+	color: var(--color-text-maxcontrast);
+}
+
+.folder-tree-container {
+	flex: 1;
+	overflow-y: auto;
+}
+
+.create-folder-input-wrapper {
+	padding: 5px 15px;
+}
+
+.app-navigation-input {
+	width: 100%;
+	padding: 5px;
+	border: 1px solid var(--color-border);
+	border-radius: 3px;
+}
+
+.scroll-content {
+	flex: 1;
+	overflow-y: auto;
+	position: relative;
+}
+
+/* Scrollbar styling for table container if needed */
+.list-table tbody {
+	overflow-y: auto;
+}
+
+.create-folder-inline {
+	padding: 0 5px;
+}
+
+.create-folder-form {
+	display: flex;
+	align-items: center;
+	height: 44px;
+	padding: 0 10px;
+}
+
+.create-folder-input {
+	width: 100%;
+	height: 34px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+}
+
+.create-folder-input:focus {
+	border-color: var(--color-primary-element);
+	outline: none;
+	box-shadow: 0 0 0 2px var(--color-primary-element-light);
+}
+
+.folder-tree-container {
+	flex: 1;
+	overflow-y: auto;
+}
+</style>
+
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { fetchTemplates, createFromTemplate, uploadTemplate, type Template } from '../api/template'
+import { ref, onMounted, computed, nextTick, defineComponent, h } from 'vue'
+import { fetchTemplates, createFromTemplate, uploadTemplate, fetchFolders, createFolder, renameTemplate, deleteTemplate, renameFolder, deleteFolder, type Template, type Folder } from '../api/template'
+import { applyTemplateFilters } from './templateFilter'
+import { generateUrl } from '@nextcloud/router'
+import { NcContent, NcAppNavigation, NcAppNavigationItem, NcAppContent, NcButton, NcBreadcrumbs, NcBreadcrumb, NcActionButton, NcActions, NcActionCheckbox, NcActionInput, NcActionLink, NcActionRouter, NcActionSeparator, NcActionText, NcActionTextEditable, NcModal, NcTextField } from '@nextcloud/vue'
+import CreateFolderDialog from '../components/CreateFolderDialog.vue'
+import RenameDialog from '../components/RenameDialog.vue'
+
+// Recursive Folder Tree Component
+const FolderTreeItem = defineComponent({
+	props: ['folder', 'selectedId'],
+	emits: ['select', 'rename', 'delete'],
+	setup(props, { emit }) {
+		return () => [
+			h(NcAppNavigationItem, {
+				name: props.folder.label,
+				icon: 'icon-folder',
+				active: props.selectedId === props.folder.id,
+				class: 'folder-tree-item',
+				onClick: () => emit('select', props.folder.id)
+			}, {
+				actions: () => [
+					h(NcActionButton, {
+						icon: 'icon-rename',
+						title: '重命名',
+						onClick: (e: Event) => {
+							e.stopPropagation()
+							emit('rename', props.folder)
+						}
+					}),
+					h(NcActionButton, {
+						icon: 'icon-delete',
+						title: '删除',
+						onClick: (e: Event) => {
+							e.stopPropagation()
+							emit('delete', props.folder)
+						}
+					})
+				]
+			}),
+			props.folder.children && props.folder.children.length > 0
+				? h('div', { class: 'sub-tree', style: 'padding-left: 15px' }, 
+					props.folder.children.map((child: any) => h(FolderTreeItem, {
+						folder: child,
+						selectedId: props.selectedId,
+						onSelect: (id: number) => emit('select', id),
+						onRename: (folder: Folder) => emit('rename', folder),
+						onDelete: (folder: Folder) => emit('delete', folder)
+					}))
+				)
+				: null
+		]
+	}
+})
 
 const templates = ref<Template[]>([])
-const message = ref('')
+const folderTree = ref<Folder[]>([])
+type MessageType = 'info' | 'success' | 'error'
+const message = ref<{ type: MessageType, text: string } | null>(null)
+const loading = ref(true)
+const searchQuery = ref('')
+const sortByField = ref('updatedAt')
+const sortDesc = ref(true)
 
+function setMessage(type: MessageType, text: string) {
+	message.value = { type, text }
+}
+
+// Folder State
+const selectedFolderId = ref<number | null>(0) // Default to root (0)
+const currentFolderName = computed(() => {
+	if (selectedFolderId.value === 0) return ''
+	const findName = (id: number, nodes: Folder[]): string => {
+		for (const node of nodes) {
+			if (node.id === id) return node.label
+			if (node.children) {
+				const found = findName(id, node.children)
+				if (found) return found
+			}
+		}
+		return ''
+	}
+	return findName(selectedFolderId.value as number, folderTree.value)
+})
+
+// Create Folder State
+const isCreatingFolder = ref(false)
+const createLoading = ref(false)
+const createError = ref('')
+
+const existingFolderNames = computed(() => {
+	let siblings: Folder[] = []
+	if (selectedFolderId.value === 0) {
+		siblings = folderTree.value
+	} else {
+		const findNode = (id: number, nodes: Folder[]): Folder | null => {
+			for (const node of nodes) {
+				if (node.id === id) return node
+				if (node.children) {
+					const found = findNode(id, node.children)
+					if (found) return found
+				}
+			}
+			return null
+		}
+		const parent = findNode(selectedFolderId.value!, folderTree.value)
+		siblings = parent ? parent.children : []
+	}
+	return siblings.map(f => f.label)
+})
+
+// Upload state
 const showUpload = ref(false)
 const uploadName = ref('')
 const uploadFile = ref<File | null>(null)
 
 onMounted(async () => {
+	await Promise.all([loadTemplates(), loadFolders()])
+})
+
+async function loadTemplates(options: { silent?: boolean } = {}) {
+	let ok = true
+	loading.value = true
 	try {
 		const res = await fetchTemplates()
 		templates.value = res.data
 	} catch (e) {
-		console.error(e)
-		message.value = 'Failed to load templates'
+		ok = false
+		const errorMessage = e?.response?.data?.error || 'Failed to load templates'
+		console.error('Failed to load templates', e)
+		if (!options.silent) {
+			setMessage('error', errorMessage)
+		}
+	} finally {
+		loading.value = false
 	}
+	return ok
+}
+
+async function loadFolders(options: { silent?: boolean } = {}) {
+	let ok = true
+	try {
+		const res = await fetchFolders()
+		folderTree.value = res.data
+	} catch (e) {
+		ok = false
+		console.error(e)
+		if (!options.silent) {
+			setMessage('error', 'Failed to load folders')
+		}
+	}
+	return ok
+}
+
+function selectFolder(id: number) {
+	selectedFolderId.value = id
+	showUpload.value = false
+}
+
+// Folder Creation Logic
+async function initCreateFolder() {
+	if (selectedFolderId.value === null) {
+		setMessage('error', '请先选择一个父文件夹')
+		return
+	}
+	isCreatingFolder.value = true
+	createError.value = ''
+}
+
+async function onConfirmCreateFolder(name: string) {
+	createLoading.value = true
+	createError.value = ''
+	
+	try {
+		await createFolder(selectedFolderId.value!, name)
+		setMessage('success', '文件夹创建成功')
+		isCreatingFolder.value = false
+		await loadFolders()
+	} catch (e: any) {
+		console.error('Failed to create folder:', e)
+		const errorMsg = e.response?.data?.error || '创建文件夹失败'
+		createError.value = errorMsg
+		// Don't close modal, show error inside
+	} finally {
+		createLoading.value = false
+	}
+}
+
+// Icons
+function getIcon(ext: string): string {
+	const e = ext.toLowerCase()
+	if (e === 'docx' || e === 'doc') {
+		return generateUrl('/apps/filetemplates/img/Word.svg')
+	}
+	if (e === 'xlsx' || e === 'xls') {
+		return generateUrl('/apps/filetemplates/img/excel.svg')
+	}
+	return generateUrl('/apps/filetemplates/img/flie.svg')
+}
+
+// Formatting
+function formatSize(bytes: number): string {
+	if (bytes === 0) return '0 B'
+	const k = 1024
+	const sizes = ['B', 'KB', 'MB', 'GB']
+	const i = Math.floor(Math.log(bytes) / Math.log(k))
+	return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
+}
+
+function formatTime(dateStr: string): string {
+	if (!dateStr) return ''
+	const date = new Date(dateStr)
+	const now = new Date()
+	const diff = (now.getTime() - date.getTime()) / 1000
+
+	if (diff < 60) return '刚刚'
+	if (diff < 3600) return Math.floor(diff / 60) + '分钟前'
+	if (diff < 86400) return Math.floor(diff / 3600) + '小时前'
+	if (diff < 604800) return Math.floor(diff / 86400) + '天前'
+	
+	return date.toLocaleDateString()
+}
+
+// Sorting & Filtering
+function sortBy(field: string) {
+	if (sortByField.value === field) {
+		sortDesc.value = !sortDesc.value
+	} else {
+		sortByField.value = field
+		sortDesc.value = true
+	}
+}
+
+const filteredTemplates = computed(() => {
+	return applyTemplateFilters(
+		templates.value,
+		selectedFolderId.value,
+		searchQuery.value,
+		sortByField.value,
+		sortDesc.value
+	)
 })
 
+// Rename State
+const isRenaming = ref(false)
+const renameName = ref('')
+const renameTarget = ref<{ type: 'folder' | 'template', id: number } | null>(null)
+const renameLoading = ref(false)
+const renameError = ref('')
+
+// Delete State
+const isDeleting = ref(false)
+const deleteTarget = ref<{ type: 'folder' | 'template', id: number } | null>(null)
+const deleteItemName = ref('')
+const deleteLoading = ref(false)
+
+// Rename Handlers
+function handleRenameFolder(folder: Folder) {
+	renameTarget.value = { type: 'folder', id: folder.id }
+	renameName.value = folder.label
+	isRenaming.value = true
+	renameError.value = ''
+}
+
+function handleRenameTemplate(template: Template) {
+	renameTarget.value = { type: 'template', id: template.id }
+	renameName.value = template.name
+	isRenaming.value = true
+	renameError.value = ''
+}
+
+function cancelRename() {
+	isRenaming.value = false
+	renameName.value = ''
+	renameTarget.value = null
+	renameError.value = ''
+}
+
+async function confirmRename(newName: string) {
+	if (!renameTarget.value) return
+	
+	renameLoading.value = true
+	renameError.value = ''
+	try {
+		if (renameTarget.value.type === 'folder') {
+			await renameFolder(renameTarget.value.id, newName)
+			await loadFolders()
+		} else {
+			await renameTemplate(renameTarget.value.id, newName)
+			await loadTemplates()
+		}
+		isRenaming.value = false
+		setMessage('success', '重命名成功')
+	} catch (e: any) {
+		console.error('Rename failed:', e)
+		renameError.value = e.response?.data?.error || '重命名失败'
+	} finally {
+		renameLoading.value = false
+	}
+}
+
+// Delete Handlers
+function handleDeleteFolder(folder: Folder) {
+	deleteTarget.value = { type: 'folder', id: folder.id }
+	deleteItemName.value = folder.label
+	isDeleting.value = true
+}
+
+function handleDeleteTemplate(template: Template) {
+	deleteTarget.value = { type: 'template', id: template.id }
+	deleteItemName.value = template.name
+	isDeleting.value = true
+}
+
+function cancelDelete() {
+	isDeleting.value = false
+	deleteTarget.value = null
+}
+
+async function confirmDelete() {
+	if (!deleteTarget.value) return
+	
+	deleteLoading.value = true
+	try {
+		if (deleteTarget.value.type === 'folder') {
+			await deleteFolder(deleteTarget.value.id)
+			// If deleted current folder or its parent, reset to root
+			if (selectedFolderId.value === deleteTarget.value.id) {
+				selectedFolderId.value = 0
+			}
+			await loadFolders()
+		} else {
+			await deleteTemplate(deleteTarget.value.id)
+			await loadTemplates()
+		}
+		isDeleting.value = false
+		setMessage('success', '删除成功')
+	} catch (e: any) {
+		console.error('Delete failed:', e)
+		setMessage('error', e.response?.data?.error || '删除失败')
+	} finally {
+		deleteLoading.value = false
+	}
+}
+
+function handlePreview(template: Template) {
+	if (!template.fileId) {
+		setMessage('error', '无法预览：缺少文件ID')
+		return
+	}
+	const url = generateUrl(`/apps/onlyoffice/${template.fileId}`)
+	window.location.assign(url)
+}
+
+// Upload Handlers
 function handleFileChange(event: Event) {
 	const target = event.target as HTMLInputElement
 	if (target.files && target.files[0]) {
@@ -69,72 +680,273 @@ function handleFileChange(event: Event) {
 
 async function handleUpload() {
 	if (!uploadFile.value || !uploadName.value) return
-	
-	message.value = 'Uploading...'
+	if (selectedFolderId.value === null) {
+		setMessage('error', '请先选择目标文件夹')
+		return
+	}
+
+	const startTimestamp = Date.now()
+	const beforeIds = new Set(templates.value.map(t => t.id))
+	const expectedExt = (() => {
+		const dotIndex = uploadFile.value?.name.lastIndexOf('.') ?? -1
+		if (dotIndex <= -1) return ''
+		return uploadFile.value!.name.slice(dotIndex + 1).toUpperCase()
+	})()
+
+	setMessage('info', '正在上传...')
 	try {
-		await uploadTemplate(uploadFile.value, uploadName.value)
-		message.value = 'Template uploaded successfully!'
+		const res = await uploadTemplate(uploadFile.value, uploadName.value, selectedFolderId.value)
+		const maybeError = (res?.data as any)?.error
+		const maybeId = (res?.data as any)?.id
+		if (maybeError) {
+			throw new Error(maybeError)
+		}
+		if (!maybeId) {
+			throw new Error('Unexpected upload response')
+		}
+
+		const cached = (res?.data as any)?.cached
+		const cacheError = (res?.data as any)?.cacheError
+		if (cached === false) {
+			const suffix = cacheError ? `：${cacheError}` : ''
+			setMessage('success', `上传成功（缓存失败，已自动降级）${suffix}`)
+		} else {
+			setMessage('success', '上传成功')
+		}
 		showUpload.value = false
 		uploadName.value = ''
 		uploadFile.value = null
-		
-		// Refresh list
-		const res = await fetchTemplates()
-		templates.value = res.data
+
+		const refreshed = await loadTemplates({ silent: true })
+		if (!refreshed) {
+			setMessage('success', '上传成功（列表刷新失败，可手动刷新页面）')
+		}
 	} catch (e: any) {
-		console.error(e)
-		message.value = e.response?.data?.error || 'Error uploading template.'
+		const errorMessage = e?.response?.data?.error
+			|| (typeof e?.message === 'string' ? e.message : '')
+			|| '上传失败'
+
+		console.error('[TemplateUpload] request failed', {
+			error: e,
+			code: e?.code,
+			status: e?.response?.status,
+			message: errorMessage,
+		})
+
+		setMessage('info', '网络异常，正在校验上传结果...')
+		const reconciled = await reconcileUploadResult({
+			expectedName: uploadName.value,
+			expectedParentId: selectedFolderId.value,
+			expectedExt,
+			beforeIds,
+			startTimestamp,
+		})
+
+		if (reconciled) {
+			setMessage('success', '上传成功（网络异常后已校验）')
+			showUpload.value = false
+			uploadName.value = ''
+			uploadFile.value = null
+			return
+		}
+
+		setMessage('error', errorMessage)
 	}
 }
 
 async function handleUse(t: Template) {
-	message.value = `Creating file from ${t.name}...`
+	setMessage('info', `正在从模板创建：${t.name}...`)
 	try {
 		const filename = `${t.name}.${t.fileExt.toLowerCase()}`
 		await createFromTemplate(t.id, {
-			targetDir: '/', // Default to root for now
+			targetDir: '/',
 			filename: filename
 		})
-		message.value = `Success! Created ${filename} in root.`
+		setMessage('success', `创建成功：${filename}`)
 	} catch (e: any) {
 		console.error(e)
-		message.value = e.response?.data?.error || 'Error creating file.'
+		setMessage('error', e.response?.data?.error || '创建失败')
 	}
+}
+
+function wait(ms: number) {
+	return new Promise<void>((resolve) => {
+		window.setTimeout(() => resolve(), ms)
+	})
+}
+
+async function reconcileUploadResult(payload: {
+	expectedName: string
+	expectedParentId: number
+	expectedExt: string
+	beforeIds: Set<number>
+	startTimestamp: number
+}): Promise<boolean> {
+	const attempts = [0, 1000, 2000, 4000, 6000, 8000]
+
+	for (const delayMs of attempts) {
+		if (delayMs > 0) {
+			await wait(delayMs)
+		}
+
+		try {
+			const res = await fetchTemplates()
+			const list = res.data
+			const matched = list.find((t) => {
+				const createdMs = parseMaybeTimestampMs(t.updatedAt)
+				const timeOk = createdMs === null || createdMs >= payload.startTimestamp - 5000
+				const parentId = t.parentId ?? 0
+				const extOk = payload.expectedExt === '' || t.fileExt === payload.expectedExt
+				return !payload.beforeIds.has(t.id)
+					&& t.name === payload.expectedName
+					&& parentId === payload.expectedParentId
+					&& timeOk
+					&& extOk
+			})
+
+			if (matched) {
+				templates.value = list
+				return true
+			}
+		} catch (err) {
+			console.error('[TemplateUpload] reconcile fetch failed', err)
+		}
+	}
+
+	return false
+}
+
+function parseMaybeTimestampMs(value: string) {
+	const firstTry = Date.parse(value)
+	if (!Number.isNaN(firstTry)) return firstTry
+	const normalized = value.includes(' ') ? value.replace(' ', 'T') : value
+	const secondTry = Date.parse(normalized)
+	if (!Number.isNaN(secondTry)) return secondTry
+	return null
 }
 </script>
 
 <style scoped>
-.template-center {
+/* Use Nextcloud variables and native styles where possible */
+.main-layout {
 	padding: 20px;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
 }
-.template-item {
-	margin: 10px 0;
-	padding: 10px;
-	border: 1px solid #ccc;
-	border-radius: 5px;
+
+.header-bar {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	margin-bottom: 20px;
+	border-bottom: 1px solid var(--color-border);
+	padding-bottom: 10px;
 }
-.message {
-	margin-top: 20px;
+
+.upload-section {
+	padding: 20px;
+	background-color: var(--color-background-hover);
+	border-radius: var(--border-radius-large);
+	margin-bottom: 20px;
+}
+.form-row {
+	display: flex;
+	gap: 10px;
+	margin-top: 10px;
+	align-items: center;
+}
+.input-name {
+	padding: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+	width: 200px;
+}
+
+.message-banner {
+	padding: 10px;
+	margin-bottom: 20px;
+	border-radius: var(--border-radius);
+	color: var(--color-main-text);
+}
+.message-banner.success {
+	background-color: var(--color-success);
+}
+.message-banner.error {
+	background-color: var(--color-error);
+	color: var(--color-text-light);
+}
+.message-banner.info {
+	background-color: var(--color-background-hover);
+}
+
+/* Table Styles */
+.list-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+.list-table th {
+	text-align: left;
+	padding: 10px;
+	color: var(--color-text-maxcontrast);
 	font-weight: bold;
+	border-bottom: 1px solid var(--color-border);
+	cursor: pointer;
 }
-.actions {
-	margin-bottom: 20px;
+.list-table td {
+	padding: 10px;
+	border-bottom: 1px solid var(--color-border);
+	color: var(--color-main-text);
 }
-.upload-form {
-	border: 1px solid #ddd;
-	padding: 15px;
-	margin-bottom: 20px;
-	border-radius: 5px;
-	background-color: #f9f9f9;
+.list-table tr:hover td {
+	background-color: var(--color-background-hover);
 }
-.form-group {
-	margin-bottom: 10px;
+
+.file-icon {
+	width: 24px;
+	height: 24px;
 }
-.form-group label {
-	display: block;
-	margin-bottom: 5px;
+.col-icon { width: 40px; }
+.col-size { width: 100px; }
+.col-date { width: 150px; }
+.col-user { width: 120px; }
+.col-action { width: 120px; text-align: right; }
+
+.loading-state, .empty-state {
+	text-align: center;
+	padding: 40px;
+	color: var(--color-text-maxcontrast);
+}
+.spin {
+	animation: spin 1s infinite linear;
+}
+@keyframes spin {
+	from { transform: rotate(0deg); }
+	to { transform: rotate(360deg); }
+}
+
+.new-folder-modal {
+	padding: 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.modal-label {
+	font-weight: bold;
+	color: var(--color-text-maxcontrast);
+}
+
+.modal-input {
+	width: 100%;
+	padding: 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+	font-size: 16px;
+}
+
+.modal-input:focus {
+	border-color: var(--color-primary-element);
+	box-shadow: 0 0 0 2px var(--color-primary-element-light);
 }
 </style>

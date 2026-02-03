@@ -8,7 +8,6 @@ use Closure;
 use OCP\DB\ISchemaWrapper;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
-use OCP\Migration\IReadableSchema;
 
 class Version20240901000001 extends SimpleMigrationStep {
 

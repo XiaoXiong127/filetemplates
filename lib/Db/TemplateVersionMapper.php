@@ -15,13 +15,13 @@ class TemplateVersionMapper extends QBMapper {
 	public function findCurrentByTemplate(int $templateId): ?TemplateVersion {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
-		   ->from($this->tableName)
-		   ->where(
-			   $qb->expr()->eq('template_id', $qb->createNamedParameter($templateId))
-		   )
-		   ->andWhere(
-			   $qb->expr()->eq('status', $qb->createNamedParameter(1))
-		   );
+			->from($this->tableName)
+			->where(
+				$qb->expr()->eq('template_id', $qb->createNamedParameter($templateId))
+			)
+			->andWhere(
+				$qb->expr()->eq('status', $qb->createNamedParameter(1))
+			);
 		return $this->findEntity($qb);
 	}
 }
