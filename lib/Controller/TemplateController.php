@@ -184,4 +184,15 @@ class TemplateController extends Controller {
 			return $this->exceptionToResponse($e);
 		}
 	}
+
+	#[NoAdminRequired]
+	public function preview(int $id): DataResponse {
+		try {
+			$result = $this->templateService->preparePreviewFile($id);
+			return new DataResponse($result);
+		} catch (\Throwable $e) {
+			$this->logger->error('Failed to prepare preview: ' . $e->getMessage(), ['exception' => $e]);
+			return $this->exceptionToResponse($e);
+		}
+	}
 }

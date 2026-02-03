@@ -67,6 +67,12 @@ export function createFromTemplate(id: number, payload: { targetDir: string, fil
     )
 }
 
+export function preparePreview(id: number) {
+    return axios.get<{ fileId: number, path: string }>(
+        generateUrl(`/apps/filetemplates/api/templates/${id}/preview`)
+    )
+}
+
 export function uploadTemplate(file: File, name: string, parentId: number = 0) {
     const formData = new FormData()
     formData.append('file', file)

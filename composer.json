@@ -20,7 +20,7 @@
 		"post-update-cmd": [
 			"@composer bin all install --ansi"
 		],
-		"lint": "find . -name \\*.php -not -path './vendor/*' -not -path './vendor-bin/*' -not -path './build/*' -print0 | xargs -0 -n1 php -l",
+		"lint": "php -r \"$it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator('.', FilesystemIterator::SKIP_DOTS));$exit=0;foreach($it as $f){$p=str_replace('\\\\','/',$f->getPathname());if(substr($p,-4)!=='.php'){continue;}$p=preg_replace('#^\\\\./#','',$p);if(str_starts_with($p,'vendor/')||str_starts_with($p,'vendor-bin/')||str_starts_with($p,'build/')||str_starts_with($p,'node_modules/')){continue;}$cmd='php -l '.escapeshellarg($f->getPathname());passthru($cmd,$code);if($code!==0){$exit=$code;}}exit($exit);\"",
 		"cs:check": "php-cs-fixer fix --dry-run --diff",
 		"cs:fix": "php-cs-fixer fix",
 		"psalm": "psalm --threads=1 --no-cache",

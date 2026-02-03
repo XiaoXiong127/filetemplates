@@ -313,7 +313,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed, nextTick, defineComponent, h } from 'vue'
-import { fetchTemplates, createFromTemplate, uploadTemplate, fetchFolders, createFolder, renameTemplate, deleteTemplate, renameFolder, deleteFolder, type Template, type Folder } from '../api/template'
+import { fetchTemplates, createFromTemplate, preparePreview, uploadTemplate, fetchFolders, createFolder, renameTemplate, deleteTemplate, renameFolder, deleteFolder, type Template, type Folder } from '../api/template'
 import { applyTemplateFilters } from './templateFilter'
 import { generateUrl } from '@nextcloud/router'
 import { NcContent, NcAppNavigation, NcAppNavigationItem, NcAppContent, NcButton, NcBreadcrumbs, NcBreadcrumb, NcActionButton, NcActions, NcActionCheckbox, NcActionInput, NcActionLink, NcActionRouter, NcActionSeparator, NcActionText, NcActionTextEditable, NcModal, NcTextField } from '@nextcloud/vue'
@@ -657,13 +657,25 @@ async function confirmDelete() {
 	}
 }
 
-function handlePreview(template: Template) {
-	if (!template.fileId) {
-		setMessage('error', '无法预览：缺少文件ID')
+async function handlePreview(template: Template) {
+	if (!template.id) {
+		setMessage('error', '无法预览：缺少模板ID')
 		return
 	}
-	const url = generateUrl(`/apps/onlyoffice/${template.fileId}`)
-	window.location.assign(url)
+
+	try {
+		setMessage('info', '正在准备预览文件...')
+		const res = await preparePreview(template.id)
+		const fileId = (res?.data as any)?.fileId
+		if (!fileId) {
+			throw new Error('预览文件准备失败')
+		}
+		const url = generateUrl(`/apps/onlyoffice/${fileId}`)
+		window.location.assign(url)
+	} catch (e: any) {
+		console.error('Preview failed:', e)
+		setMessage('error', e.response?.data?.error || e.message || '预览失败')
+	}
 }
 
 // Upload Handlers

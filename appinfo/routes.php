@@ -12,6 +12,7 @@ return [
 		['name' => 'template#renameFolder', 'url' => '/api/folders/{id}', 'verb' => 'PUT'],
 		['name' => 'template#deleteFolder', 'url' => '/api/folders/{id}', 'verb' => 'DELETE'],
 		['name' => 'template#create', 'url' => '/api/templates/{id}/create', 'verb' => 'POST'],
+		['name' => 'template#preview', 'url' => '/api/templates/{id}/preview', 'verb' => 'GET'],
 		['name' => 'template#renameTemplate', 'url' => '/api/templates/{id}', 'verb' => 'PUT'],
 		['name' => 'template#deleteTemplate', 'url' => '/api/templates/{id}', 'verb' => 'DELETE'],
 	],

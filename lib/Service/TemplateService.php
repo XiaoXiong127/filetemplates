@@ -11,6 +11,7 @@ use OCA\FileTemplates\Db\TemplateVersion;
 use OCA\FileTemplates\Db\TemplateVersionMapper;
 use OCP\Files\File;
 use OCP\Files\IAppData;
+use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\IUserManager;
@@ -617,5 +618,116 @@ class TemplateService {
 			'mimeType' => $newFile->getMimeType(),
 			'size' => $newFile->getSize(),
 		];
+	}
+
+	public function preparePreviewFile(int $templateId): array {
+		$user = $this->userSession->getUser();
+		if (!$user) {
+			throw new Exception('User not logged in');
+		}
+
+		$version = $this->versionMapper->findCurrentByTemplate($templateId);
+		if (!$version) {
+			throw new NotFoundException('Template version not found');
+		}
+
+		$cacheName = $version->getId() . '_' . $version->getFileName();
+		$cachedFile = null;
+
+		try {
+			$cacheFolder = $this->appData->getFolder('templates');
+			$cachedFile = $cacheFolder->getFile($cacheName);
+		} catch (NotFoundException $e) {
+			$cachedFile = null;
+		}
+
+		if (!$cachedFile) {
+			$nodes = $this->rootFolder->getById($version->getFileId());
+			$sourceNode = $nodes[0] ?? null;
+			if (!$sourceNode instanceof File) {
+				throw new NotFoundException('Template cache not found');
+			}
+
+			$sourceContent = $sourceNode->getContent();
+			try {
+				try {
+					$cacheFolder = $this->appData->getFolder('templates');
+				} catch (NotFoundException $e) {
+					$cacheFolder = $this->appData->newFolder('templates');
+				}
+
+				if ($cacheFolder->fileExists($cacheName)) {
+					$cachedFile = $cacheFolder->getFile($cacheName);
+					$cachedFile->putContent($sourceContent);
+				} else {
+					$cachedFile = $cacheFolder->newFile($cacheName, $sourceContent);
+				}
+			} catch (\Throwable $e) {
+				$this->logger->warning('Failed to backfill template cache for preview: ' . $e->getMessage(), [
+					'templateId' => $templateId,
+					'versionId' => $version->getId(),
+				]);
+			}
+		}
+
+		if (!$cachedFile) {
+			throw new NotFoundException('Template file not available for preview');
+		}
+
+		$userFolder = $this->rootFolder->getUserFolder($user->getUID());
+		$templatesRoot = $this->getOrCreateFolder($userFolder, 'FileTemplates');
+		$previewFolder = $this->getOrCreateFolder($templatesRoot, '.preview');
+
+		$previewFileName = $this->sanitizeFileName($templateId . '_' . $version->getId() . '_' . $version->getFileName());
+
+		if ($previewFolder->nodeExists($previewFileName)) {
+			$existing = $previewFolder->get($previewFileName);
+			if ($existing instanceof File) {
+				return [
+					'fileId' => $existing->getId(),
+					'path' => $existing->getPath(),
+				];
+			}
+		}
+
+		$previewFile = null;
+		try {
+			$previewFile = $previewFolder->newFile($previewFileName);
+			$previewFile->putContent($cachedFile->getContent());
+		} catch (\Throwable $e) {
+			try {
+				$existing = $previewFolder->get($previewFileName);
+				if ($existing instanceof File) {
+					$previewFile = $existing;
+				}
+			} catch (\Throwable $ignored) {
+			}
+
+			if (!$previewFile) {
+				throw new Exception('Failed to prepare preview file: ' . $e->getMessage(), 0, $e);
+			}
+		}
+
+		return [
+			'fileId' => $previewFile->getId(),
+			'path' => $previewFile->getPath(),
+		];
+	}
+
+	private function getOrCreateFolder(Folder $parent, string $name): Folder {
+		try {
+			$node = $parent->get($name);
+			if ($node instanceof Folder) {
+				return $node;
+			}
+			throw new Exception('Expected folder but found non-folder node');
+		} catch (NotFoundException $e) {
+			return $parent->newFolder($name);
+		}
+	}
+
+	private function sanitizeFileName(string $name): string {
+		$clean = trim((string)preg_replace('/[\\\\\\/\\x00-\\x1F\\x7F]/u', '_', $name));
+		return $clean !== '' ? $clean : 'preview';
 	}
 }
