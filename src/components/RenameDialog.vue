@@ -107,7 +107,7 @@ function handleSubmit() {
 
 <style scoped>
 .modal-content {
-	padding: 10px 5px;
+	padding: 24px 24px 12px;
 }
 
 .form-group {
@@ -130,8 +130,8 @@ function handleSubmit() {
 .modal-actions {
 	display: flex;
 	justify-content: flex-end;
-	gap: 10px;
-	margin-top: 20px;
+	gap: 12px;
+	padding: 12px 24px 24px;
 }
 
 .spin {

@@ -2,7 +2,7 @@
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>filetemplates</id>
-	<name>File Templates</name>
+	<name>模板库</name>
 	<summary>模板</summary>
 	<description>改项目用于构建文件模板</description>
 	<version>1.0.2</version>
@@ -18,7 +18,7 @@
 	<navigations>
 		<navigation>
 			<id>filetemplates</id>
-			<name>File Templates</name>
+			<name>模板库</name>
 			<route>filetemplates.page.index</route>
 			<icon>app.svg</icon>
 			<type>link</type>

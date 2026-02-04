@@ -13,6 +13,13 @@ export interface Template {
     parentId?: number // Added for folder structure mapping
 }
 
+export interface TemplateListResponse {
+    templates: Template[]
+    permissions: {
+        isAdmin: boolean
+    }
+}
+
 export function renameTemplate(id: number, name: string) {
     return axios.put(
         generateUrl(`/apps/filetemplates/api/templates/${id}`),
@@ -46,11 +53,29 @@ export interface Folder {
 }
 
 export function fetchTemplates() {
-    return axios.get<Template[]>(generateUrl('/apps/filetemplates/api/templates'))
+    return axios.get<Template[] | TemplateListResponse>(generateUrl('/apps/filetemplates/api/templates'))
 }
 
 export function fetchFolders() {
     return axios.get<Folder[]>(generateUrl('/apps/filetemplates/api/folders'))
+}
+
+export function fetchPermissions() {
+    return axios.get<{ isAdmin: boolean }>(generateUrl('/apps/filetemplates/api/permissions'))
+}
+
+export function fetchCurrentUser() {
+    return axios.get<{
+        ocs: {
+            data: {
+                id: string
+                groups?: string[]
+            }
+        }
+    }>(generateUrl('/ocs/v2.php/cloud/user'), {
+        params: { format: 'json' },
+        headers: { 'OCS-APIRequest': 'true' },
+    })
 }
 
 export function createFolder(parentId: number, name: string) {

@@ -43,7 +43,7 @@
 					</NcBreadcrumbs>
 					
 					<div class="header-actions">
-						<NcButton type="primary" @click="showUpload = !showUpload" :disabled="selectedFolderId === null">
+						<NcButton v-if="canManageTemplates" type="primary" @click="showUpload = !showUpload" :disabled="selectedFolderId === null">
 							<template #icon>
 								<span class="icon-add-white"></span>
 							</template>
@@ -54,12 +54,48 @@
 
 				<div class="scroll-content">
 					<!-- Upload Form -->
-					<div v-if="showUpload" class="upload-section">
-						<h3>上传模板</h3>
-						<div class="form-row">
-							<input v-model="uploadName" type="text" placeholder="模板名称" class="input-name" />
-							<input type="file" @change="handleFileChange" class="input-file" />
-							<NcButton type="primary" @click="handleUpload" :disabled="!uploadFile || !uploadName">上传</NcButton>
+					<div v-if="showUpload && canManageTemplates" class="upload-section">
+						<div class="upload-header">
+							<h3>上传新模板</h3>
+							<NcButton type="tertiary" @click="showUpload = false" aria-label="关闭">
+								<template #icon>
+									<span class="icon-close"></span>
+								</template>
+							</NcButton>
+						</div>
+						<div class="upload-content">
+							<div class="form-group">
+								<label class="form-label">模板名称</label>
+								<input 
+									v-model="uploadName" 
+									type="text" 
+									placeholder="请输入模板名称" 
+									class="nc-input" 
+								/>
+							</div>
+							<div class="form-group">
+								<label class="form-label">模板文件</label>
+								<div class="file-input-wrapper">
+									<input ref="fileInput" type="file" @change="handleFileChange" class="hidden-file-input" />
+									<NcButton @click="triggerFileSelect">
+										<template #icon>
+											<span class="icon-upload"></span>
+										</template>
+										{{ uploadFile ? '重新选择' : '选择文件' }}
+									</NcButton>
+									<span class="file-name" :class="{ 'placeholder': !uploadFile }">
+										{{ uploadFile ? uploadFile.name : '未选择任何文件' }}
+									</span>
+								</div>
+							</div>
+							<div class="form-actions">
+								<NcButton type="primary" @click="handleUpload" :disabled="!uploadFile || !uploadName">
+									<template #icon>
+										<span class="icon-upload-white"></span>
+									</template>
+									开始上传
+								</NcButton>
+							</div>
 						</div>
 					</div>
 
@@ -100,11 +136,11 @@
 									{{ t.user }}
 								</td>
 								<td class="col-action" @click.stop>
-									<NcActions>
-										<NcActionText @click="handleUse(t)">使用模板</NcActionText>
-										<NcActionText @click="handleRenameTemplate(t)">重命名</NcActionText>
-										<NcActionText @click="handleDeleteTemplate(t)">删除</NcActionText>
-									</NcActions>
+								<NcActions>
+									<NcActionText @click="handleUse(t)">使用模板</NcActionText>
+									<NcActionText @click="handleRenameTemplate(t)">重命名</NcActionText>
+									<NcActionText v-if="canManageTemplates" @click="handleDeleteTemplate(t)">删除</NcActionText>
+								</NcActions>
 								</td>
 							</tr>
 						</tbody>
@@ -132,13 +168,34 @@
 	/>
 
 	<!-- Delete Confirm Dialog -->
-	<NcModal v-if="isDeleting" title="确认删除" @close="cancelDelete" size="small">
-		<div class="modal-content" style="padding: 10px 5px;">
-			<p>确定要删除 "{{ deleteItemName }}" 吗？此操作无法撤销。</p>
+	<NcModal
+		v-if="isDeleting"
+		title=""
+		@close="cancelDelete"
+		size="small"
+		:can-close="!deleteLoading"
+		class="delete-modal"
+	>
+		<div class="delete-modal__body">
+			<div class="delete-modal__header">
+				<div class="delete-modal__icon-wrapper">
+					<span class="icon-delete delete-modal__icon" aria-hidden="true" />
+				</div>
+				<div class="delete-modal__text">
+					<div class="delete-modal__headline">确定要删除该模板吗？</div>
+					<div class="delete-modal__desc">
+						<span class="delete-modal__name">"{{ deleteItemName }}"</span>
+						将会被永久删除，此操作无法撤销。
+					</div>
+				</div>
+			</div>
 		</div>
-		<div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+		<div class="delete-modal__actions">
 			<NcButton @click="cancelDelete" :disabled="deleteLoading" type="tertiary">取消</NcButton>
 			<NcButton type="error" @click="confirmDelete" :disabled="deleteLoading">
+				<template #icon v-if="deleteLoading">
+					<span class="icon-loading-small spin"></span>
+				</template>
 				{{ deleteLoading ? '删除中...' : '删除' }}
 			</NcButton>
 		</div>
@@ -207,6 +264,70 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.delete-modal__body {
+	padding: 24px 24px 12px;
+}
+
+.delete-modal__header {
+	display: flex;
+	align-items: flex-start;
+	gap: 16px;
+}
+
+.delete-modal__icon-wrapper {
+	width: 48px;
+	height: 48px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: var(--color-error-light);
+	flex-shrink: 0;
+}
+
+.delete-modal__icon {
+	color: var(--color-error);
+	font-size: 24px;
+	opacity: 1;
+	/* Force icon font size/color if overridden by class */
+	width: 24px;
+	height: 24px;
+	background-size: 24px;
+}
+
+.delete-modal__text {
+	flex: 1;
+	min-width: 0;
+	padding-top: 2px;
+}
+
+.delete-modal__headline {
+	font-size: 18px;
+	font-weight: bold;
+	line-height: 1.4;
+	color: var(--color-main-text);
+	margin-bottom: 8px;
+}
+
+.delete-modal__desc {
+	font-size: 14px;
+	color: var(--color-text-maxcontrast);
+	line-height: 1.6;
+}
+
+.delete-modal__name {
+	font-weight: 600;
+	color: var(--color-main-text);
+	word-break: break-all;
+}
+
+.delete-modal__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	padding: 12px 24px 24px;
 }
 
 .list-row:hover {
@@ -315,7 +436,7 @@
 import { ref, onMounted, computed, nextTick, defineComponent, h } from 'vue'
 import { fetchTemplates, createFromTemplate, preparePreview, uploadTemplate, fetchFolders, createFolder, renameTemplate, deleteTemplate, renameFolder, deleteFolder, type Template, type Folder } from '../api/template'
 import { applyTemplateFilters } from './templateFilter'
-import { generateUrl } from '@nextcloud/router'
+import { generateUrl, imagePath } from '@nextcloud/router'
 import { NcContent, NcAppNavigation, NcAppNavigationItem, NcAppContent, NcButton, NcBreadcrumbs, NcBreadcrumb, NcActionButton, NcActions, NcActionCheckbox, NcActionInput, NcActionLink, NcActionRouter, NcActionSeparator, NcActionText, NcActionTextEditable, NcModal, NcTextField } from '@nextcloud/vue'
 import CreateFolderDialog from '../components/CreateFolderDialog.vue'
 import RenameDialog from '../components/RenameDialog.vue'
@@ -342,15 +463,17 @@ const FolderTreeItem = defineComponent({
 							emit('rename', props.folder)
 						}
 					}),
-					h(NcActionButton, {
-						icon: 'icon-delete',
-						title: '删除',
-						onClick: (e: Event) => {
-							e.stopPropagation()
-							emit('delete', props.folder)
-						}
-					})
-				]
+					canManageTemplates.value
+						? h(NcActionButton, {
+							icon: 'icon-delete',
+							title: '删除',
+							onClick: (e: Event) => {
+								e.stopPropagation()
+								emit('delete', props.folder)
+							}
+						})
+						: null
+				].filter(Boolean)
 			}),
 			props.folder.children && props.folder.children.length > 0
 				? h('div', { class: 'sub-tree', style: 'padding-left: 15px' }, 
@@ -427,6 +550,12 @@ const existingFolderNames = computed(() => {
 const showUpload = ref(false)
 const uploadName = ref('')
 const uploadFile = ref<File | null>(null)
+const canManageTemplates = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
+
+function triggerFileSelect() {
+	fileInput.value?.click()
+}
 
 onMounted(async () => {
 	await Promise.all([loadTemplates(), loadFolders()])
@@ -437,7 +566,14 @@ async function loadTemplates(options: { silent?: boolean } = {}) {
 	loading.value = true
 	try {
 		const res = await fetchTemplates()
-		templates.value = res.data
+		if (res.data && 'permissions' in res.data) {
+			// New response format with permissions
+			templates.value = res.data.templates
+			canManageTemplates.value = res.data.permissions.isAdmin
+		} else {
+			// Fallback for old response format
+			templates.value = res.data as Template[]
+		}
 	} catch (e) {
 		ok = false
 		const errorMessage = e?.response?.data?.error || 'Failed to load templates'
@@ -501,15 +637,22 @@ async function onConfirmCreateFolder(name: string) {
 }
 
 // Icons
+const iconByExtension: Record<string, string> = {
+	doc: 'Word.svg',
+	docx: 'Word.svg',
+	xls: 'excel.svg',
+	xlsx: 'excel.svg',
+	csv: 'excel.svg',
+	pdf: 'pdf.svg',
+	ppt: 'ppt.svg',
+	pptx: 'ppt.svg',
+}
+
 function getIcon(ext: string): string {
-	const e = ext.toLowerCase()
-	if (e === 'docx' || e === 'doc') {
-		return generateUrl('/apps/filetemplates/img/Word.svg')
-	}
-	if (e === 'xlsx' || e === 'xls') {
-		return generateUrl('/apps/filetemplates/img/excel.svg')
-	}
-	return generateUrl('/apps/filetemplates/img/flie.svg')
+	const normalized = ext.trim().toLowerCase().replace(/^\./, '')
+	const icon = iconByExtension[normalized]
+	if (icon) return imagePath('filetemplates', icon)
+	return imagePath('filetemplates', 'document.svg')
 }
 
 // Formatting
@@ -627,27 +770,30 @@ function handleDeleteTemplate(template: Template) {
 }
 
 function cancelDelete() {
+	deleteLoading.value = false
 	isDeleting.value = false
 	deleteTarget.value = null
+	deleteItemName.value = ''
 }
 
 async function confirmDelete() {
 	if (!deleteTarget.value) return
+	const target = deleteTarget.value
 	
 	deleteLoading.value = true
 	try {
-		if (deleteTarget.value.type === 'folder') {
-			await deleteFolder(deleteTarget.value.id)
+		if (target.type === 'folder') {
+			await deleteFolder(target.id)
 			// If deleted current folder or its parent, reset to root
-			if (selectedFolderId.value === deleteTarget.value.id) {
+			if (selectedFolderId.value === target.id) {
 				selectedFolderId.value = 0
 			}
 			await loadFolders()
 		} else {
-			await deleteTemplate(deleteTarget.value.id)
+			await deleteTemplate(target.id)
 			await loadTemplates()
 		}
-		isDeleting.value = false
+		cancelDelete()
 		setMessage('success', '删除成功')
 	} catch (e: any) {
 		console.error('Delete failed:', e)
@@ -663,6 +809,7 @@ async function handlePreview(template: Template) {
 		return
 	}
 
+	const previewWindow = window.open('about:blank', '_blank')
 	try {
 		setMessage('info', '正在准备预览文件...')
 		const res = await preparePreview(template.id)
@@ -671,8 +818,22 @@ async function handlePreview(template: Template) {
 			throw new Error('预览文件准备失败')
 		}
 		const url = generateUrl(`/apps/onlyoffice/${fileId}`)
+		if (previewWindow) {
+			try {
+				previewWindow.opener = null
+			} catch (err) {
+				console.error('Failed to detach opener:', err)
+			}
+			previewWindow.location.assign(url)
+			setMessage('success', '已在新标签页打开预览')
+			return
+		}
+
 		window.location.assign(url)
 	} catch (e: any) {
+		if (previewWindow && !previewWindow.closed) {
+			previewWindow.close()
+		}
 		console.error('Preview failed:', e)
 		setMessage('error', e.response?.data?.error || e.message || '预览失败')
 	}
@@ -845,9 +1006,33 @@ function parseMaybeTimestampMs(value: string) {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
+	box-sizing: border-box;
 }
 
 .header-bar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 20px;
+	padding-bottom: 10px;
+}
+
+.header-actions {
+	display: flex;
+	gap: 10px;
+}
+
+/* Upload Section */
+.upload-section {
+	padding: 24px;
+	background-color: var(--color-main-background);
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	margin-bottom: 24px;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.upload-header {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -856,85 +1041,301 @@ function parseMaybeTimestampMs(value: string) {
 	padding-bottom: 10px;
 }
 
-.upload-section {
-	padding: 20px;
-	background-color: var(--color-background-hover);
-	border-radius: var(--border-radius-large);
-	margin-bottom: 20px;
-}
-.form-row {
-	display: flex;
-	gap: 10px;
-	margin-top: 10px;
-	align-items: center;
-}
-.input-name {
-	padding: 8px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius);
-	width: 200px;
-}
-
-.message-banner {
-	padding: 10px;
-	margin-bottom: 20px;
-	border-radius: var(--border-radius);
+.upload-header h3 {
+	margin: 0;
+	font-size: 18px;
+	font-weight: bold;
 	color: var(--color-main-text);
 }
-.message-banner.success {
-	background-color: var(--color-success);
+
+.upload-content {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
 }
-.message-banner.error {
-	background-color: var(--color-error);
-	color: var(--color-text-light);
+
+.form-group {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
-.message-banner.info {
-	background-color: var(--color-background-hover);
+
+.form-label {
+	font-weight: 600;
+	color: var(--color-text-maxcontrast);
+}
+
+.nc-input {
+	padding: 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+	width: 100%;
+	max-width: 400px;
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	transition: border-color 0.2s;
+}
+
+.nc-input:focus {
+	border-color: var(--color-primary-element);
+	outline: none;
+	box-shadow: 0 0 0 2px var(--color-primary-element-light);
+}
+
+.file-input-wrapper {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.hidden-file-input {
+	display: none;
+}
+
+.file-name {
+	color: var(--color-main-text);
+	font-size: 14px;
+}
+
+.file-name.placeholder {
+	color: var(--color-text-maxcontrast);
+	font-style: italic;
+}
+
+.form-actions {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: 10px;
 }
 
 /* Table Styles */
 .list-table {
 	width: 100%;
 	border-collapse: collapse;
+	table-layout: fixed;
 }
+
+.list-table thead {
+	position: sticky;
+	top: 0;
+	background-color: var(--color-main-background);
+	z-index: 10;
+	box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
 .list-table th {
 	text-align: left;
-	padding: 10px;
+	padding: 12px;
+	font-weight: 600;
 	color: var(--color-text-maxcontrast);
-	font-weight: bold;
 	border-bottom: 1px solid var(--color-border);
 	cursor: pointer;
+	transition: background-color 0.2s;
 }
-.list-table td {
-	padding: 10px;
-	border-bottom: 1px solid var(--color-border);
+
+.list-table th:hover {
+	background-color: var(--color-background-hover);
 	color: var(--color-main-text);
 }
-.list-table tr:hover td {
+
+.list-table td {
+	padding: 12px;
+	border-bottom: 1px solid var(--color-border);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--color-main-text);
+	vertical-align: middle;
+}
+
+.list-row {
+	cursor: pointer;
+	transition: background-color 0.1s;
+}
+
+.list-row:hover {
 	background-color: var(--color-background-hover);
 }
 
+.list-row:hover td {
+	background-color: var(--color-background-hover);
+}
+
+/* Columns */
+.col-icon { width: 50px; text-align: center; }
+.col-name { width: auto; }
+.col-size { width: 120px; }
+.col-date { width: 180px; }
+.col-user { width: 150px; }
+.col-action { width: 150px; text-align: right; }
+
 .file-icon {
+	width: 32px;
+	height: 32px;
+	vertical-align: middle;
+}
+
+.filename {
+	font-weight: 600;
+	font-size: 15px;
+}
+
+/* Delete Modal (Preserved) */
+.delete-modal__body {
+	padding: 24px 24px 12px;
+}
+
+.delete-modal__header {
+	display: flex;
+	align-items: flex-start;
+	gap: 16px;
+}
+
+.delete-modal__icon-wrapper {
+	width: 48px;
+	height: 48px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: var(--color-error-light);
+	flex-shrink: 0;
+}
+
+.delete-modal__icon {
+	color: var(--color-error);
+	font-size: 24px;
+	opacity: 1;
 	width: 24px;
 	height: 24px;
+	background-size: 24px;
 }
-.col-icon { width: 40px; }
-.col-size { width: 100px; }
-.col-date { width: 150px; }
-.col-user { width: 120px; }
-.col-action { width: 120px; text-align: right; }
 
-.loading-state, .empty-state {
-	text-align: center;
-	padding: 40px;
-	color: var(--color-text-maxcontrast);
+.delete-modal__text {
+	flex: 1;
+	min-width: 0;
+	padding-top: 2px;
 }
+
+.delete-modal__headline {
+	font-size: 18px;
+	font-weight: bold;
+	line-height: 1.4;
+	color: var(--color-main-text);
+	margin-bottom: 8px;
+}
+
+.delete-modal__desc {
+	font-size: 14px;
+	color: var(--color-text-maxcontrast);
+	line-height: 1.6;
+}
+
+.delete-modal__name {
+	font-weight: 600;
+	color: var(--color-main-text);
+	word-break: break-all;
+}
+
+.delete-modal__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	padding: 12px 24px 24px;
+}
+
+/* Message Banner */
+.message-banner {
+	padding: 12px 16px;
+	margin-bottom: 20px;
+	border-radius: var(--border-radius);
+	font-weight: 500;
+	color: var(--color-main-text);
+}
+
+.message-banner.success {
+	background-color: var(--color-success);
+	color: var(--color-main-background);
+}
+
+.message-banner.error {
+	background-color: var(--color-error);
+	color: var(--color-text-light);
+}
+
+.message-banner.info {
+	background-color: var(--color-background-hover);
+}
+
+/* States */
+.empty-state, .loading-state {
+	text-align: center;
+	padding: 60px;
+	color: var(--color-text-maxcontrast);
+	font-size: 16px;
+}
+
 .spin {
 	animation: spin 1s infinite linear;
 }
+
 @keyframes spin {
 	from { transform: rotate(0deg); }
 	to { transform: rotate(360deg); }
+}
+
+/* Layout Helpers */
+.folder-tree-container {
+	flex: 1;
+	overflow-y: auto;
+}
+
+.create-folder-input-wrapper {
+	padding: 5px 15px;
+}
+
+.app-navigation-input {
+	width: 100%;
+	padding: 5px;
+	border: 1px solid var(--color-border);
+	border-radius: 3px;
+}
+
+.scroll-content {
+	flex: 1;
+	overflow-y: auto;
+	position: relative;
+}
+
+.list-table tbody {
+	overflow-y: auto;
+}
+
+.create-folder-inline {
+	padding: 0 5px;
+}
+
+.create-folder-form {
+	display: flex;
+	align-items: center;
+	height: 44px;
+	padding: 0 10px;
+}
+
+.create-folder-input {
+	width: 100%;
+	height: 34px;
+	padding: 0 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius);
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+}
+
+.create-folder-input:focus {
+	border-color: var(--color-primary-element);
+	outline: none;
+	box-shadow: 0 0 0 2px var(--color-primary-element-light);
 }
 
 .new-folder-modal {

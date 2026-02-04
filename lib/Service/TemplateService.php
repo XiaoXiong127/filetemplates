@@ -9,6 +9,8 @@ use OCA\FileTemplates\Db\Template;
 use OCA\FileTemplates\Db\TemplateMapper;
 use OCA\FileTemplates\Db\TemplateVersion;
 use OCA\FileTemplates\Db\TemplateVersionMapper;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\Files\File;
 use OCP\Files\IAppData;
 use OCP\Files\Folder;
@@ -373,32 +375,41 @@ class TemplateService {
 	}
 
 	public function renameTemplate(int $id, string $newName): array {
-		$template = $this->templateMapper->find($id);
+		$template = $this->requireTemplate($id);
 		$template->setName($newName);
 		$this->templateMapper->update($template);
 
 		// Also try to rename the underlying file if possible
 		try {
-			$version = $this->versionMapper->find($template->getCurrentVersionId());
-			if ($version) {
-				$nodes = $this->rootFolder->getById($version->getFileId());
-				if (!empty($nodes)) {
-					$file = $nodes[0];
-					$ext = pathinfo($file->getName(), PATHINFO_EXTENSION);
-					$newFileName = $newName . ($ext ? '.' . $ext : '');
-
-					$parent = $file->getParent();
-					if (!$parent->nodeExists($newFileName)) {
-						$newPath = $parent->getPath() . '/' . $newFileName;
-						$file->move($newPath);
-
-						// Update version filename
-						$version->setFileName($newFileName);
-						$this->versionMapper->update($version);
-					}
-				}
+			$version = $this->resolveTemplateVersion($template);
+			if (!$version) {
+				return [
+					'id' => $template->getId(),
+					'name' => $template->getName()
+				];
 			}
-		} catch (\Exception $e) {
+
+			$nodes = $this->rootFolder->getById($version->getFileId());
+			if (empty($nodes)) {
+				return [
+					'id' => $template->getId(),
+					'name' => $template->getName()
+				];
+			}
+
+			$file = $nodes[0];
+			$ext = pathinfo($file->getName(), PATHINFO_EXTENSION);
+			$newFileName = $newName . ($ext ? '.' . $ext : '');
+
+			$parent = $file->getParent();
+			if (!$parent->nodeExists($newFileName)) {
+				$newPath = $parent->getPath() . '/' . $newFileName;
+				$file->move($newPath);
+
+				$version->setFileName($newFileName);
+				$this->versionMapper->update($version);
+			}
+		} catch (\Throwable $e) {
 			// Ignore file rename errors, DB update is primary
 			$this->logger->warning('Failed to rename template file: ' . $e->getMessage());
 		}
@@ -410,22 +421,45 @@ class TemplateService {
 	}
 
 	public function deleteTemplate(int $id): void {
-		$template = $this->templateMapper->find($id);
+		$template = $this->requireTemplate($id);
 
 		// Delete file
 		try {
-			$version = $this->versionMapper->find($template->getCurrentVersionId());
+			$version = $this->resolveTemplateVersion($template);
 			if ($version) {
 				$nodes = $this->rootFolder->getById($version->getFileId());
 				if (!empty($nodes)) {
 					$nodes[0]->delete();
 				}
 			}
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			$this->logger->warning('Failed to delete template file: ' . $e->getMessage());
 		}
 
 		$this->templateMapper->delete($template);
+	}
+
+	private function requireTemplate(int $id): Template {
+		try {
+			return $this->templateMapper->find($id);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundException('Template not found');
+		} catch (MultipleObjectsReturnedException $e) {
+			throw new Exception('Template data is inconsistent', 500);
+		}
+	}
+
+	private function resolveTemplateVersion(Template $template): ?TemplateVersion {
+		$currentVersionId = $template->getCurrentVersionId();
+		if (is_int($currentVersionId) && $currentVersionId > 0) {
+			try {
+				return $this->versionMapper->find($currentVersionId);
+			} catch (DoesNotExistException | MultipleObjectsReturnedException $e) {
+				return $this->versionMapper->findCurrentByTemplate($template->getId());
+			}
+		}
+
+		return $this->versionMapper->findCurrentByTemplate($template->getId());
 	}
 
 	public function listTemplates(): array {

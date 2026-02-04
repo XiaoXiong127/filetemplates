@@ -7,10 +7,14 @@ namespace OCA\FileTemplates\Controller;
 use OCA\FileTemplates\Service\TemplateService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
+use OCP\IGroupManager;
+use OCP\IDBConnection;
 use OCP\IRequest;
+use OCP\IUserSession;
 
 use Psr\Log\LoggerInterface;
 
@@ -20,6 +24,9 @@ class TemplateController extends Controller {
 		string $appName,
 		IRequest $request,
 		private TemplateService $templateService,
+		private IGroupManager $groupManager,
+		private IUserSession $userSession,
+		private IDBConnection $db,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct($appName, $request);
@@ -43,11 +50,76 @@ class TemplateController extends Controller {
 	}
 
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function permissions(): DataResponse {
+		try {
+			$user = $this->userSession->getUser();
+			if (!$user) {
+				return new DataResponse(['isAdmin' => false]);
+			}
+
+			$adminGroup = $this->groupManager->get('admin');
+			$isAdmin = $adminGroup ? $adminGroup->inGroup($user) : false;
+
+			if (!$isAdmin) {
+				$qb = $this->db->getQueryBuilder();
+				$qb->select('uid')
+					->from('group_user')
+					->where($qb->expr()->eq('uid', $qb->createNamedParameter($user->getUID())))
+					->andWhere($qb->expr()->eq('gid', $qb->createNamedParameter('admin')))
+					->setMaxResults(1);
+
+				$result = $qb->executeQuery();
+				$found = $result->fetchOne();
+				$result->closeCursor();
+
+				$isAdmin = $found !== false;
+			}
+
+			return new DataResponse(['isAdmin' => $isAdmin]);
+		} catch (\Throwable $e) {
+			$this->logger->error('Failed to resolve permissions: ' . $e->getMessage(), ['exception' => $e]);
+			return $this->exceptionToResponse($e);
+		}
+	}
+
+	#[NoAdminRequired]
 	public function index(): DataResponse {
 		try {
-			return new DataResponse(
-				$this->templateService->listTemplates()
-			);
+			$templates = $this->templateService->listTemplates();
+			
+			// Resolve permissions inline to avoid extra API call or 404 issues
+			$isAdmin = false;
+			try {
+				$user = $this->userSession->getUser();
+				if ($user) {
+					$adminGroup = $this->groupManager->get('admin');
+					$isAdmin = $adminGroup ? $adminGroup->inGroup($user) : false;
+
+					if (!$isAdmin) {
+						$qb = $this->db->getQueryBuilder();
+						$qb->select('uid')
+							->from('group_user')
+							->where($qb->expr()->eq('uid', $qb->createNamedParameter($user->getUID())))
+							->andWhere($qb->expr()->eq('gid', $qb->createNamedParameter('admin')))
+							->setMaxResults(1);
+
+						$result = $qb->executeQuery();
+						$found = $result->fetchOne();
+						$result->closeCursor();
+
+						$isAdmin = $found !== false;
+					}
+				}
+			} catch (\Throwable $e) {
+				// Ignore permission check errors, default to false
+				$this->logger->warning('Failed to check admin permission in index: ' . $e->getMessage());
+			}
+
+			return new DataResponse([
+				'templates' => $templates,
+				'permissions' => ['isAdmin' => $isAdmin]
+			]);
 		} catch (\Throwable $e) {
 			$this->logger->error('Failed to list templates: ' . $e->getMessage(), ['exception' => $e]);
 			return $this->exceptionToResponse($e);
