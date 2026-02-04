@@ -1,25 +1,18 @@
-# File Templates
+## 开发环境搭建 (Development Setup)
 
-A template to get started with Nextcloud app development.
+从 Git 拉取项目后，请执行以下命令来初始化环境：
 
-## Usage
+### 1. 后端依赖 (Backend)
+执行以下命令安装 PHP 依赖（`vendor`）及开发工具（`vendor-bin`）：
 
-- To get started easily use the [Appstore App generator](https://apps.nextcloud.com/developer/apps/generate) to
-  dynamically generate an App based on this repository with all the constants prefilled.
-- Alternatively you can use the "Use this template" button on the top of this page to create a new repository based on
-  this repository. Afterwards adjust all the necessary constants like App ID, namespace, descriptions etc.
+```bash
+composer install
+```
 
-Once your app is ready follow the [instructions](https://nextcloudappstore.readthedocs.io/en/latest/developer.html) to
-upload it to the Appstore.
+### 2. 前端构建 (Frontend)
+执行以下命令安装前端依赖并构建资源文件（`js/`, `css/`）：
 
-## Resources
-
-### Documentation for developers:
-
-- General documentation and tutorials: https://nextcloud.com/developer
-- Technical documentation: https://docs.nextcloud.com/server/latest/developer_manual
-
-### Help for developers:
-
-- Official community chat: https://cloud.nextcloud.com/call/xs25tz5y
-- Official community forum: https://help.nextcloud.com/c/dev/11
+```bash
+npm install
+npm run build
+```
